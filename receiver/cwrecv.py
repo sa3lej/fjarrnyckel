@@ -548,15 +548,25 @@ class WfviewKey:
         self.thread.start()
 
     # -- descriptor -------------------------------------------------------
+    def _is_wfview(self, pid):
+        """True if the process is wfview. A plain build is named after its program; the
+        AppImage that wfview 3 ships runs as AppRun, with the program path as its first
+        argument (/usr/local/bin/wfview), so that is checked as well."""
+        with open(f"/proc/{pid}/comm") as comm:
+            if comm.read().strip() == self.process:
+                return True
+        with open(f"/proc/{pid}/cmdline", "rb") as cmdline:
+            argv0 = cmdline.read().split(b"\0", 1)[0].decode(errors="replace")
+        return os.path.basename(argv0) == self.process
+
     def _holder(self):
         """(pid, fd number) of the process holding the radio port, or None."""
         for pid in os.listdir("/proc"):
             if not pid.isdigit():
                 continue
             try:
-                with open(f"/proc/{pid}/comm") as comm:
-                    if comm.read().strip() != self.process:
-                        continue
+                if not self._is_wfview(pid):
+                    continue
                 for fd in os.listdir(f"/proc/{pid}/fd"):
                     if os.readlink(f"/proc/{pid}/fd/{fd}") == self.device:
                         return int(pid), int(fd)
